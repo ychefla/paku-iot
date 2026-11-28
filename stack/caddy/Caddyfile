@@ -4,6 +4,11 @@
         reverse_proxy ota-service:8080
     }
 
+    # Claude MCP connector (token checked by the server)
+    handle /mcp* {
+        reverse_proxy mcp-server:8000
+    }
+
     # Grafana dashboard (catch-all)
     handle {
         reverse_proxy grafana:3000

@@ -303,6 +303,51 @@ services:
         max-file: "2"
 
   # ------------------------------------------------------------
+  # MCP SERVER
+  # Claude connector: sensor data (read-only) and heat pump control.
+  # Exposed by Caddy at https://{PAKU_DOMAIN}/mcp/<MCP_TOKEN>;
+  # rejects every request while MCP_TOKEN is unset. Heat pump
+  # changes are announced in the Telegram chat.
+  # ------------------------------------------------------------
+  mcp-server:
+    build:
+      context: ../stack/mcp-server
+    container_name: paku_mcp_server
+    restart: always
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mosquitto:
+        condition: service_healthy
+    environment:
+      MCP_TOKEN: ${MCP_TOKEN:-}
+      PGHOST: postgres
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER:-paku}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-paku}
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 1883
+      HEATPUMP_SITES: honkaranta
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 20s
+
+  # ------------------------------------------------------------
   # PG-BACKUP
   # Runs daily pg_dump inside the postgres container via
   # docker exec, keeping the last 7 days of backups.

@@ -39,6 +39,7 @@ jobs:
           HONKARANTA_MQTT_PASSWORD: ${{ secrets.HONKARANTA_MQTT_PASSWORD }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          MCP_TOKEN: ${{ secrets.MCP_TOKEN }}
           PAKU_DOMAIN: ${{ secrets.PAKU_DOMAIN }}
           ECOFLOW_ACCESS_KEY: ${{ secrets.ECOFLOW_ACCESS_KEY }}
           ECOFLOW_SECRET_KEY: ${{ secrets.ECOFLOW_SECRET_KEY }}
@@ -88,6 +89,9 @@ jobs:
           TELEGRAM_BOT_TOKEN=__TELEGRAM_BOT_TOKEN__
           TELEGRAM_CHAT_ID=__TELEGRAM_CHAT_ID__
 
+          # Claude MCP connector (all requests rejected if empty)
+          MCP_TOKEN=__MCP_TOKEN__
+
           PAKU_DOMAIN=__PAKU_DOMAIN__
           
           # EcoFlow Configuration (optional - only used if secrets are set)
@@ -116,6 +120,7 @@ jobs:
           sed -i "s|__MQTT_SITE_USERS__|$(sedesc "${MQTT_SITE_USERS}")|g" compose/.env
           sed -i "s|__TELEGRAM_BOT_TOKEN__|$(sedesc "${TELEGRAM_BOT_TOKEN}")|g" compose/.env
           sed -i "s|__TELEGRAM_CHAT_ID__|$(sedesc "${TELEGRAM_CHAT_ID}")|g" compose/.env
+          sed -i "s|__MCP_TOKEN__|$(sedesc "${MCP_TOKEN}")|g" compose/.env
           sed -i "s|__PAKU_DOMAIN__|$(sedesc "${PAKU_DOMAIN:-:80}")|g" compose/.env
           sed -i "s|__ECOFLOW_ACCESS_KEY__|$(sedesc "${ECOFLOW_ACCESS_KEY}")|g" compose/.env
           sed -i "s|__ECOFLOW_SECRET_KEY__|$(sedesc "${ECOFLOW_SECRET_KEY}")|g" compose/.env
@@ -231,6 +236,7 @@ jobs:
             export HONKARANTA_MQTT_PASSWORD='${HONKARANTA_MQTT_PASSWORD}'
             export TELEGRAM_BOT_TOKEN='${TELEGRAM_BOT_TOKEN}'
             export TELEGRAM_CHAT_ID='${TELEGRAM_CHAT_ID}'
+            export MCP_TOKEN='${MCP_TOKEN}'
             export PAKU_DOMAIN='${PAKU_DOMAIN:-:80}'
             export ECOFLOW_ACCESS_KEY='${ECOFLOW_ACCESS_KEY}'
             export ECOFLOW_SECRET_KEY='${ECOFLOW_SECRET_KEY}'
