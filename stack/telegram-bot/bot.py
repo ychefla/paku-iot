@@ -42,6 +42,7 @@ logging.basicConfig(
 logger = logging.getLogger("paku-telegram-bot")
 
 RESULT_TIMEOUT_S = 20
+APPLY_WAIT_S = 15      # wait for data that reflects an accepted command
 STALE_DATA_S = 300
 
 MODES = {
@@ -159,6 +160,20 @@ def describe_command(command: dict) -> str:
     return json.dumps(command)
 
 
+def command_applied(command: dict, data: Optional[dict]) -> bool:
+    """True when reported heat pump data already shows the command's settings."""
+    metrics = (data or {}).get("metrics") or {}
+    if "power" in command:
+        return metrics.get("power") == (1 if command["power"] == "ON" else 0)
+    if "temperature" in command:
+        return metrics.get("target_temp_c") == command["temperature"]
+    if "mode" in command:
+        return metrics.get("mode") == command["mode"]
+    if "fan" in command:
+        return metrics.get("fan") == command["fan"]
+    return True
+
+
 # ---------------------------------------------------------------------
 # Telegram + MQTT runtime
 # ---------------------------------------------------------------------
@@ -230,7 +245,11 @@ class HeatpumpBot:
             if not result.get("ok"):
                 self.api.send(chat_id, f"❌ {what}: {result.get('error', 'tuntematon virhe')}")
                 return
-            time.sleep(2)   # the controller publishes fresh data right after applying
+            # The data published right after the result still shows the old
+            # settings; the heat pump confirms the change ~10 s later.
+            deadline = time.time() + APPLY_WAIT_S
+            while time.time() < deadline and not command_applied(command, self.latest):
+                time.sleep(0.5)
             self.api.send(chat_id, f"✅ {what}\n\n" +
                           format_status(self.site, self.latest, self.latest_at, time.time()))
 

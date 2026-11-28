@@ -1,6 +1,6 @@
 """Unit tests for the Telegram bot's parsing and formatting (no network)."""
 
-from bot import describe_command, format_status, parse_message
+from bot import command_applied, describe_command, format_status, parse_message
 
 
 def test_ignores_unrelated_messages():
@@ -60,3 +60,13 @@ def test_describe_command():
     assert describe_command({"power": "ON"}) == "päälle"
     assert describe_command({"temperature": 20.5}) == "asetuslämpö 20,5 °C"
     assert describe_command({"mode": "HEAT"}) == "tila lämmitys"
+
+
+def test_command_applied():
+    old = {"metrics": {"power": 0, "target_temp_c": 25, "mode": "HEAT", "fan": "AUTO"}}
+    new = {"metrics": {"power": 1, "target_temp_c": 21, "mode": "COOL", "fan": "QUIET"}}
+    for cmd in ({"power": "ON"}, {"temperature": 21.0}, {"mode": "COOL"}, {"fan": "QUIET"}):
+        assert not command_applied(cmd, old)
+        assert command_applied(cmd, new)
+    assert command_applied({"power": "OFF"}, old)
+    assert not command_applied({"power": "ON"}, None)
