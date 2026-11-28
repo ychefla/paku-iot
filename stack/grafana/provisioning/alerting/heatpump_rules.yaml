@@ -1,0 +1,156 @@
+# Heat pump alert rules (paku-core HEATPUMP_ENABLED controllers).
+# Inputs come from the alert_heatpump_status view; limits from
+# alert_thresholds rows with device_id = 'heatpump'.
+# Each rule: A = margin (alert when < 0), B/C = values for the message.
+apiVersion: 1
+
+groups:
+  - orgId: 1
+    name: ilp
+    folder: Hälytykset
+    interval: 1m
+    rules:
+      - uid: heatpump-cn105-disconnected
+        title: ILP-yhteys katkennut
+        condition: D
+        for: 15m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ title .Labels.site_id }} / ILP: ohjain ei saa yhteyttä lämpöpumppuun (CN105)'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: DS_POSTGRESQL
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT site_id, connected - 0.5 AS value
+                FROM alert_heatpump_status
+                WHERE connected IS NOT NULL
+          - refId: D
+            datasourceUid: __expr__
+            model:
+              refId: D
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [0] }
+
+      - uid: heatpump-controller-no-data
+        title: ILP-ohjain ei raportoi
+        condition: D
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ title .Labels.site_id }} / ILP: ohjaimelta ei dataa {{ printf "%.0f" .Values.B.Value }} min (raja {{ printf "%.0f" .Values.C.Value }} min)'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: DS_POSTGRESQL
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT site_id, nodata_minutes - minutes_since_seen AS value
+                FROM alert_heatpump_status
+                WHERE nodata_minutes IS NOT NULL
+          - refId: B
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: DS_POSTGRESQL
+            model:
+              refId: B
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT site_id, minutes_since_seen AS value
+                FROM alert_heatpump_status
+                WHERE nodata_minutes IS NOT NULL
+          - refId: C
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: DS_POSTGRESQL
+            model:
+              refId: C
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT site_id, nodata_minutes::float8 AS value
+                FROM alert_heatpump_status
+                WHERE nodata_minutes IS NOT NULL
+          - refId: D
+            datasourceUid: __expr__
+            model:
+              refId: D
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [0] }
+
+      - uid: heatpump-off-cold
+        title: ILP pois päältä ja kylmenee
+        condition: D
+        for: 30m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+        annotations:
+          summary: '{{ title .Labels.site_id }} / ILP on pois päältä, huone {{ printf "%.1f" .Values.B.Value }} °C (raja {{ printf "%.0f" .Values.C.Value }} °C)'
+        data:
+          - refId: A
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: DS_POSTGRESQL
+            model:
+              refId: A
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT site_id,
+                  CASE WHEN power = 0 THEN room_temp_c - off_temp_min_c ELSE 99 END AS value
+                FROM alert_heatpump_status
+                WHERE connected = 1 AND room_temp_c IS NOT NULL AND off_temp_min_c IS NOT NULL
+          - refId: B
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: DS_POSTGRESQL
+            model:
+              refId: B
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT site_id, room_temp_c AS value
+                FROM alert_heatpump_status
+                WHERE connected = 1 AND room_temp_c IS NOT NULL AND off_temp_min_c IS NOT NULL
+          - refId: C
+            relativeTimeRange: { from: 3600, to: 0 }
+            datasourceUid: DS_POSTGRESQL
+            model:
+              refId: C
+              format: table
+              rawQuery: true
+              editorMode: code
+              rawSql: >-
+                SELECT site_id, off_temp_min_c AS value
+                FROM alert_heatpump_status
+                WHERE connected = 1 AND room_temp_c IS NOT NULL AND off_temp_min_c IS NOT NULL
+          - refId: D
+            datasourceUid: __expr__
+            model:
+              refId: D
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [0] }

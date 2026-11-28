@@ -273,6 +273,36 @@ services:
       start_period: 20s
 
   # ------------------------------------------------------------
+  # TELEGRAM BOT
+  # Heat pump control over Telegram (/ilp commands). Same bot as
+  # Grafana alerts; answers only TELEGRAM_CHAT_ID. Publishes to
+  # {site}/climate/heatpump/control on the internal listener.
+  # ------------------------------------------------------------
+  telegram-bot:
+    build:
+      context: ../stack/telegram-bot
+    container_name: paku_telegram_bot
+    restart: always
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    environment:
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      MQTT_HOST: mosquitto
+      MQTT_PORT: 1883
+      HEATPUMP_SITE: honkaranta
+    deploy:
+      resources:
+        limits:
+          memory: 64M
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "5m"
+        max-file: "2"
+
+  # ------------------------------------------------------------
   # PG-BACKUP
   # Runs daily pg_dump inside the postgres container via
   # docker exec, keeping the last 7 days of backups.
