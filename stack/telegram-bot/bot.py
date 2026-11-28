@@ -42,7 +42,7 @@ logging.basicConfig(
 logger = logging.getLogger("paku-telegram-bot")
 
 RESULT_TIMEOUT_S = 20
-APPLY_WAIT_S = 15      # wait for data that reflects an accepted command
+APPLY_WAIT_S = 45      # power on/off takes ~20 s to show up in the data
 STALE_DATA_S = 300
 
 MODES = {
@@ -250,7 +250,12 @@ class HeatpumpBot:
             deadline = time.time() + APPLY_WAIT_S
             while time.time() < deadline and not command_applied(command, self.latest):
                 time.sleep(0.5)
-            self.api.send(chat_id, f"✅ {what}\n\n" +
+            if command_applied(command, self.latest):
+                header = f"✅ {what}"
+            else:
+                header = (f"⏳ {what}: ohjain kuittasi, mutta lämpöpumppu ei ole vielä "
+                          f"vahvistanut muutosta. Tarkista hetken päästä: /ilp")
+            self.api.send(chat_id, header + "\n\n" +
                           format_status(self.site, self.latest, self.latest_at, time.time()))
 
     def handle_update(self, update: dict) -> None:
