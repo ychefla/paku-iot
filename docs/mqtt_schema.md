@@ -221,6 +221,11 @@ Flow measurement devices
 ### climate
 HVAC and climate control
 - Ventilation: `paku/climate/ventilation/data`
+- Heat pump (Mitsubishi CN105, paku-core `honkaranta-hp`):
+  - `honkaranta/climate/heatpump/data` — metrics `connected`, `power`, `mode`, `target_temp_c`, `fan`, `vane`, `wide_vane`, `room_temp_c`, `operating`, `compressor_hz`
+  - `honkaranta/climate/heatpump/control` — JSON command, e.g. `{"power":"ON","mode":"HEAT","temperature":21}`; publish **without** retain
+  - `honkaranta/climate/heatpump/result` — `{"ok":true}` / `{"ok":false,"error":"…"}`
+  - Details: paku-core `docs/heatpump/README.md`
 
 ---
 
