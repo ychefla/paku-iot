@@ -18,6 +18,8 @@ read access to sensor data and control of the Honkaranta heat pump.
 | `get_status(site?)` | Latest reading of every sensor and the heat pump, alert limits, and current limit breaches (same conditions as the Grafana rules) |
 | `get_history(site, device_id, hours, metrics?)` | Time series for one device, averaged into at most 150 buckets |
 | `get_heatpump(site)` | Current heat pump state |
+| `get_ecoflow(device_sn?)` | Latest EcoFlow power station readings (battery, power flows, temperatures) |
+| `get_ecoflow_history(device_sn, hours, metrics?)` | EcoFlow time series, averaged into at most 150 buckets |
 | `set_heatpump(power?, mode?, temperature?, fan?, vane?, wide_vane?, site)` | Change settings; waits for the controller ack and for the heat pump to report the new state |
 
 ## Connecting

@@ -11,6 +11,8 @@ Tools:
     get_status      latest reading, alert limits and limit breaches per sensor
     get_history     bucketed time series for one device
     get_heatpump    current heat pump state
+    get_ecoflow     latest EcoFlow power station readings (battery, power flows, temperatures)
+    get_ecoflow_history  bucketed EcoFlow time series
     set_heatpump    change heat pump settings; every change is announced in Telegram
 
 Data comes from Postgres (read-only session), heat pump commands go over MQTT
@@ -71,6 +73,7 @@ Paku IoT: sensor data and heat pump control for two sites.
   Mitsubishi air-source heat pump ("ILP") controlled over its CN105 port.
 - Sensors are RuuviTags named ruuvi_<location> (e.g. ruuvi_indoor, ruuvi_basement,
   ruuvi_outdoor at honkaranta). Times are Europe/Helsinki.
+- EcoFlow power station data (battery, solar, power flows): get_ecoflow, get_ecoflow_history.
 - get_status is the quick health check: latest values plus any alert limit breaches.
 - Only change heat pump settings when the user asks for it. Every change is
   announced in the owner's Telegram chat.
@@ -241,6 +244,36 @@ HEATPUMP_LATEST_SQL = """
 SELECT ts, metrics FROM measurements
 WHERE site_id = %(site)s AND system = 'climate' AND device_id = 'heatpump'
 ORDER BY ts DESC LIMIT 1
+"""
+
+
+ECOFLOW_COLUMNS = (
+    "soc_percent", "remain_time_min", "watts_in_sum", "watts_out_sum", "ac_out_watts",
+    "dc_out_watts", "typec_out_watts", "usb_out_watts", "pv_in_watts", "car_watts",
+    "inv_input_watts", "inv_out_temp", "bms_temp", "bms_max_cell_temp", "bms_min_cell_temp",
+    "mppt_temp", "inv_ac_in_vol", "inv_out_vol", "bms_amp", "bms_vol", "bms_remain_cap",
+    "bms_full_cap", "bms_cycles", "wifi_rssi",
+)
+ECOFLOW_DEFAULT_METRICS = ["soc_percent", "watts_in_sum", "watts_out_sum", "pv_in_watts"]
+
+ECOFLOW_LATEST_SQL = """
+SELECT DISTINCT ON (device_sn) *,
+       round(extract(epoch FROM now() - ts) / 60) AS minutes_since_seen
+FROM ecoflow_measurements
+WHERE ts > now() - interval '14 days'
+  AND (%(device)s::text IS NULL OR device_sn = %(device)s)
+ORDER BY device_sn, ts DESC
+"""
+
+
+def ecoflow_history_sql(columns: list[str]) -> str:
+    # Column names are validated against ECOFLOW_COLUMNS before they reach this point.
+    avgs = ", ".join(f"avg({c}::float8) AS {c}" for c in columns)
+    return f"""
+SELECT date_bin(%(bucket)s * interval '1 minute', ts, TIMESTAMPTZ '2000-01-01') AS t, {avgs}
+FROM ecoflow_measurements
+WHERE device_sn = %(device)s AND ts > now() - %(hours)s * interval '1 hour'
+GROUP BY 1 ORDER BY 1
 """
 
 
@@ -421,6 +454,40 @@ def build_server(heatpumps: Heatpumps):
         if not rows:
             return {"error": "no heat pump data"}
         return jsonable({"site": site, "measured_at": rows[0]["ts"], "metrics": rows[0]["metrics"]})
+
+    @mcp.tool(annotations=read_only)
+    async def get_ecoflow(device_sn: Optional[str] = None) -> dict:
+        """Latest EcoFlow power station readings (all devices unless device_sn is given).
+
+        Includes battery soc_percent, remain_time_min, power in/out (watts_in_sum,
+        watts_out_sum, pv_in_watts, ac_out_watts ...), temperatures, voltages and
+        battery cycles. minutes_since_seen shows how stale the reading is.
+        """
+        rows = await asyncio.to_thread(db_query, ECOFLOW_LATEST_SQL, {"device": device_sn})
+        if not rows:
+            return {"error": "no EcoFlow data in the last 14 days"}
+        for row in rows:
+            row.pop("id", None)
+        return jsonable({"devices": rows})
+
+    @mcp.tool(annotations=read_only)
+    async def get_ecoflow_history(device_sn: str, hours: float = 24,
+                                  metrics: Optional[list[str]] = None) -> dict:
+        """EcoFlow time series, averaged into at most 150 buckets.
+
+        device_sn as reported by get_ecoflow. metrics (up to 6) are column names such as soc_percent,
+        watts_in_sum, watts_out_sum, pv_in_watts, ac_out_watts, bms_temp, bms_vol, bms_cycles
+        (an invalid name returns the full list). Defaults: soc_percent, watts_in_sum, watts_out_sum, pv_in_watts. hours max 744.
+        """
+        hours = min(max(float(hours), 0.25), MAX_HISTORY_HOURS)
+        metrics = metrics or ECOFLOW_DEFAULT_METRICS
+        if len(metrics) > 6 or any(m not in ECOFLOW_COLUMNS for m in metrics):
+            return {"error": "metrics: up to 6 of " + ", ".join(ECOFLOW_COLUMNS)}
+        bucket = bucket_minutes(hours)
+        params = {"device": device_sn, "hours": hours, "bucket": bucket}
+        rows = await asyncio.to_thread(db_query, ecoflow_history_sql(metrics), params)
+        return jsonable({"device_sn": device_sn, "hours": hours, "bucket_minutes": bucket,
+                         "points": rows})
 
     @mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False,
                                           idempotent_hint=True, open_world_hint=True))
